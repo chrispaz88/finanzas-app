@@ -1,0 +1,126 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // User data rules
+    match /users/{userId} {
+      // Users cannot directly read/write the user document
+      allow read, write: if false;
+
+      // Transactions subcollection
+      match /transactions/{transactionId} {
+        // Only authenticated users can access their own transactions
+        allow read: if isAuthenticated() && isOwner(userId);
+        allow delete: if isAuthenticated() && isOwner(userId);
+
+        // Validation for creating transactions
+        allow create: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.type in ['income', 'expense', 'transfer']
+                      && request.resource.data.amount is number
+                      && request.resource.data.amount > 0
+                      && request.resource.data.description is string
+                      && request.resource.data.date is string
+                      && request.resource.data.createdAt is timestamp
+                      && (
+                        (request.resource.data.type == 'transfer'
+                          && request.resource.data.keys().hasAll(['type', 'amount', 'description', 'date', 'createdAt', 'fromAccount', 'toAccount']))
+                        ||
+                        (request.resource.data.type in ['income', 'expense']
+                          && request.resource.data.keys().hasAll(['type', 'amount', 'category', 'description', 'date', 'createdAt', 'accountId'])
+                          && request.resource.data.category is string
+                          && request.resource.data.accountId is string)
+                      );
+
+        // Validation for updating transactions
+        allow update: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.type in ['income', 'expense', 'transfer']
+                      && request.resource.data.amount is number
+                      && request.resource.data.amount > 0;
+      }
+
+      // Budgets subcollection
+      match /budgets/{budgetId} {
+        // Only authenticated users can access their own budgets
+        allow read: if isAuthenticated() && isOwner(userId);
+        allow delete: if isAuthenticated() && isOwner(userId);
+
+        // Validation for creating budgets
+        allow create: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.keys().hasAll(['category', 'limit', 'month', 'color'])
+                      && request.resource.data.category is string
+                      && request.resource.data.limit is number
+                      && request.resource.data.limit > 0
+                      && request.resource.data.month is string
+                      && request.resource.data.color is string;
+
+        // Validation for updating budgets
+        allow update: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.limit is number
+                      && request.resource.data.limit > 0;
+      }
+
+      // Categories subcollection
+      match /categories/{categoryId} {
+        // Only authenticated users can access their own categories
+        allow read: if isAuthenticated() && isOwner(userId);
+        allow delete: if isAuthenticated() && isOwner(userId);
+
+        // Validation for creating categories
+        allow create: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.keys().hasAll(['name', 'type', 'icon', 'color', 'createdAt', 'isDefault'])
+                      && request.resource.data.type in ['income', 'expense']
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() > 0
+                      && request.resource.data.icon is string
+                      && request.resource.data.color is string
+                      && request.resource.data.isDefault is bool;
+
+        // Validation for updating categories
+        allow update: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.type in ['income', 'expense']
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() > 0;
+      }
+
+      // Accounts subcollection
+      match /accounts/{accountId} {
+        // Only authenticated users can access their own accounts
+        allow read: if isAuthenticated() && isOwner(userId);
+        allow delete: if isAuthenticated() && isOwner(userId);
+
+        // Validation for creating accounts
+        allow create: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.keys().hasAll(['name', 'balance', 'type', 'color', 'icon', 'createdAt'])
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() > 0
+                      && request.resource.data.balance is number
+                      && request.resource.data.type in ['checking', 'savings', 'cash', 'credit']
+                      && request.resource.data.color is string
+                      && request.resource.data.icon is string;
+
+        // Validation for updating accounts
+        allow update: if isAuthenticated()
+                      && isOwner(userId)
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() > 0
+                      && request.resource.data.balance is number;
+      }
+    }
+  }
+}
